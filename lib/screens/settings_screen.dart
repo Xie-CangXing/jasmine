@@ -14,6 +14,7 @@ import 'package:jasmine/configs/drag_region_lock.dart';
 import 'package:jasmine/configs/gesture_speed.dart';
 import 'package:jasmine/configs/network_shunts.dart';
 import 'package:jasmine/configs/reader_side_inset.dart';
+import 'package:jasmine/configs/reader_image_gap.dart';
 import 'package:jasmine/configs/reader_wheel.dart';
 import 'package:jasmine/configs/reader_zoom_scale.dart';
 import 'package:jasmine/screens/downloads_exports_screen2.dart';
@@ -24,7 +25,12 @@ import '../basic/web_dav_sync.dart';
 import '../configs/Authentication.dart';
 import '../configs/android_display_mode.dart';
 import '../configs/always_enter_browser.dart';
+import '../configs/auto_clean.dart';
 import '../configs/categories_sort.dart';
+import '../configs/pager_column_number.dart';
+import '../configs/pager_controller_mode.dart';
+import '../configs/pager_cover_rate.dart';
+import '../configs/pager_view_mode.dart';
 import '../configs/comic_seal.dart';
 import '../configs/comment_seal.dart';
 import '../configs/content_convert.dart';
@@ -237,6 +243,11 @@ class _SettingsState extends State<SettingsScreen> {
                 categoriesSortSetting(context),
                 themeSetting(context),
                 const Divider(),
+                pagerViewModeSetting(),
+                pagerControllerModeSetting(),
+                pagerCoverRateSetting(),
+                pagerColumnCountSetting(),
+                const Divider(),
                 displayJmcodeSetting(),
                 contentConvertSetting(),
                 searchTitleWordsSetting(),
@@ -297,6 +308,7 @@ class _SettingsState extends State<SettingsScreen> {
                 gestureSpeedSetting(),
                 dragRegionLockSetting(),
                 const ReaderSideInsetSettings(),
+                const ReaderImageGapSettings(),
                 const ReaderWheelSettings(),
                 readerZoomMinScaleSetting(),
                 readerZoomMaxScaleSetting(),
@@ -352,6 +364,9 @@ class _SettingsState extends State<SettingsScreen> {
               title: Text('系统和应用程序'),
               children: [
                 alwaysEnterBrowserSetting(),
+                const Divider(),
+                cleanCacheSetting(context),
+                autoCleanSetting(),
                 const Divider(),
                 _resetBrowserTile(context),
                 const Divider(),
