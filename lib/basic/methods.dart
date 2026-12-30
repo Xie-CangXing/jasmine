@@ -499,8 +499,24 @@ class Methods {
     return rust.jmSquareCover(comicId: comicId);
   }
 
-  Future<String> jmPageImage(int id, String imageName) {
-    return rust.jmPageImage(id: id, imageName: imageName);
+  /// 一页最先显示的图：处理过的直接返回结果，否则只取原图。
+  Future<frb.PageSource> jmPageSource(int id, String imageName, {String reading = ''}) {
+    return rust.jmPageSource(id: id, imageName: imageName, reading: reading);
+  }
+
+  /// 原图已经显示后超分或加工，返回要显示的文件。
+  Future<String> jmPageProcess(int id, String imageName, {String reading = ''}) {
+    return rust.jmPageProcess(id: id, imageName: imageName, reading: reading);
+  }
+
+  /// 翻译一页，返回叠加层用的 JSON。
+  Future<String> translateJmPageImage(int id, String imageName, {String reading = ''}) {
+    return rust.translateJmPageImage(id: id, imageName: imageName, reading: reading);
+  }
+
+  /// 放弃这次阅读还在排队的加工和翻译。
+  void endReading(String reading) {
+    rust.endReading(reading: reading);
   }
 
   Future deleteJmPageImageCache(int id, String imageName) {

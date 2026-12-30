@@ -11,6 +11,7 @@ import 'package:jasmine/basic/methods.dart';
 import 'package:jasmine/screens/components/types.dart';
 
 import '../file_photo_view_screen.dart';
+import 'reading_session.dart';
 
 //JM3x4Cover
 class JM3x4ImageProvider extends ImageProvider<JM3x4ImageProvider> {
@@ -52,54 +53,6 @@ class JM3x4ImageProvider extends ImageProvider<JM3x4ImageProvider> {
   @override
   String toString() => '$runtimeType('
       ' comicId: ${describeIdentity(comicId)},'
-      ' scale: $scale'
-      ')';
-}
-
-//JM3x4Cover
-class PageImageProvider extends ImageProvider<PageImageProvider> {
-  final int id;
-  final String imageName;
-  final double scale;
-
-  PageImageProvider(this.id, this.imageName, {this.scale = 1.0});
-
-  @override
-  ImageStreamCompleter loadImage(PageImageProvider key, ImageDecoderCallback decode) {
-    return MultiFrameImageStreamCompleter(
-      codec: _loadAsync(key),
-      scale: key.scale,
-    );
-  }
-
-  @override
-  Future<PageImageProvider> obtainKey(ImageConfiguration configuration) {
-    return SynchronousFuture<PageImageProvider>(this);
-  }
-
-  Future<ui.Codec> _loadAsync(PageImageProvider key) async {
-    assert(key == this);
-    return ui.instantiateImageCodec(
-      await File(await methods.jmPageImage(id, imageName)).readAsBytes(),
-    );
-  }
-
-  @override
-  bool operator ==(dynamic other) {
-    if (other.runtimeType != runtimeType) return false;
-    final PageImageProvider typedOther = other;
-    return id == typedOther.id &&
-        imageName == typedOther.imageName &&
-        scale == typedOther.scale;
-  }
-
-  @override
-  int get hashCode => Object.hash(id, imageName, scale);
-
-  @override
-  String toString() => '$runtimeType('
-      ' id: ${describeIdentity(id)},'
-      ' imageName: ${describeIdentity(imageName)},'
       ' scale: $scale'
       ')';
 }
@@ -230,141 +183,87 @@ class _JMPhotoImageState extends State<JMPhotoImage> {
   }
 }
 
-//
-class JMPageImage extends StatefulWidget {
-  final int id;
-  final String imageName;
-  final double? width;
-  final double? height;
-  final Function(Size size)? onTrueSize;
-
-  const JMPageImage(this.id, this.imageName,
-      {Key? key, this.width, this.height, this.onTrueSize})
-      : super(key: key);
-
-  @override
-  State<StatefulWidget> createState() => _JMPageImageState();
-}
+/// 一页怎么取，建立 `ReadingSession` 时使用。
+PageLoader jmPageLoader(int id, String imageName) => PageLoader(
+      name: '$id/$imageName',
+      first: (reading) async {
+        final page = await methods.jmPageSource(id, imageName, reading: reading);
+        return (
+          path: page.path,
+          size: page.width == 0 ? null : Size(page.width.toDouble(), page.height.toDouble()),
+          pending: page.pending,
+          overlay: page.overlay,
+        );
+      },
+      process: (reading) => methods.jmPageProcess(id, imageName, reading: reading),
+      translate: (reading) => methods.translateJmPageImage(id, imageName, reading: reading),
+      clear: () => methods.deleteJmPageImageCache(id, imageName),
+      image: (path) => FileImage(File(path)),
+    );
 
 /// 图片处理设置变了，丢掉已经取到的路径和解码结果。
 void resetPageImages() {
-  _pageImageFetches.clear();
-  _pageImagePaths.clear();
+  resetReadingImages();
   PaintingBinding.instance.imageCache.clear();
 }
 
-final Map<String, Future<String>> _pageImageFetches = {};
-final Map<String, String> _pageImagePaths = {};
+/// 滚动阅读器里的一页，大小由阅读器给出。
+class JMPageImage extends StatelessWidget {
+  final PageState page;
+  final double? width;
+  final double? height;
 
-class _JMPageImageState extends State<JMPageImage>
-    with AutomaticKeepAliveClientMixin {
-  Future<String>? _future;
-  String? _path;
-  Key _futureKey = UniqueKey();
-
-  @override
-  bool get wantKeepAlive => true;
-
-  String get _cacheKey => '${widget.id}\n${widget.imageName}';
+  const JMPageImage(this.page, {super.key, this.width, this.height});
 
   @override
-  void initState() {
-    super.initState();
-    _bind();
-  }
-
-  @override
-  void didUpdateWidget(covariant JMPageImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id || oldWidget.imageName != widget.imageName) {
-      _bind();
-    }
-  }
-
-  void _bind() {
-    final cached = _pageImagePaths[_cacheKey];
-    if (cached != null) {
-      _path = cached;
-      _future = Future.value(cached);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || widget.onTrueSize == null) return;
-        methods.imageSize(cached).then((size) {
-          if (!mounted) return;
-          widget.onTrueSize!(Size(size.w.toDouble(), size.h.toDouble()));
-        });
-      });
-      return;
-    }
-    _path = null;
-    _future = _init();
-  }
-
-  Future<String> _init() {
-    final key = _cacheKey;
-    final fetch = _pageImageFetches.putIfAbsent(key, () async {
-      final path = await methods.jmPageImage(widget.id, widget.imageName);
-      _pageImagePaths[key] = path;
-      return path;
-    });
-    return fetch.then((path) async {
-      _path = path;
-      if (widget.onTrueSize != null) {
-        final size = await methods.imageSize(path);
-        widget.onTrueSize!(Size(size.w.toDouble(), size.h.toDouble()));
-      }
-      return path;
-    }, onError: (Object error, StackTrace stack) {
-      // 失败的不留着，重试时重新取。
-      if (identical(_pageImageFetches[key], fetch)) _pageImageFetches.remove(key);
-      return Future<String>.error(error, stack);
-    });
-  }
-
-  void _reload() {
-    if (!mounted) return;
-    _pageImageFetches.remove(_cacheKey);
-    _pageImagePaths.remove(_cacheKey);
-    setState(() {
-      _path = null;
-      _future = null;
-      _futureKey = UniqueKey();
-    });
-    Future.microtask(() {
-      if (!mounted) return;
-      setState(() {
-        _future = _init();
-      });
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final path = _path ?? _pageImagePaths[_cacheKey];
-    if (path != null) {
-      return buildFile(
-        context,
-        path,
-        widget.width,
-        widget.height,
+  Widget build(BuildContext context) => ReaderPageView(
+        page: page,
+        fit: BoxFit.cover,
+        loading: (context) => buildLoading(context, width, height),
+        error: (context, error) => buildError(
+          context,
+          width,
+          height,
+          error: error,
+          onReload: page.reload,
+          onRetry: page.retry,
+        ),
+        image: (context, path) => buildFile(context, path, width, height, gapless: true),
       );
-    }
-    if (_future == null) {
-      return buildLoading(
-        context,
-        widget.width,
-        widget.height,
+}
+
+/// 翻页阅读器里的一页，大小由外层决定。
+class ReaderPageImage extends StatelessWidget {
+  final PageState page;
+
+  const ReaderPageImage(this.page, {super.key});
+
+  Widget _failed(Object error) => LayoutBuilder(
+        builder: (context, constraints) => buildError(
+          context,
+          constraints.maxWidth,
+          constraints.maxHeight,
+          error: error,
+          onReload: page.reload,
+          onRetry: page.retry,
+        ),
       );
-    }
-    return pathFutureImage(
-      context,
-      _future!,
-      widget.width,
-      widget.height,
-      key: _futureKey,
-      onReload: _reload,
-    );
-  }
+
+  @override
+  Widget build(BuildContext context) => ReaderPageView(
+        page: page,
+        fit: BoxFit.contain,
+        loading: (context) => LayoutBuilder(
+          builder: (context, constraints) => buildLoading(context, constraints.maxWidth, constraints.maxHeight),
+        ),
+        error: (context, error) => _failed(error),
+        image: (context, path) => Image(
+          image: FileImage(File(path)),
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (context, error, stack) => _failed(error),
+        ),
+      );
 }
 
 Widget pathFutureImage(
@@ -591,11 +490,12 @@ Widget buildLoading(BuildContext context, double? width, double? height,
 
 Widget buildFile(
     BuildContext context, String file, double? width, double? height,
-    {BoxFit fit = BoxFit.cover, List<LongPressMenuItem>? longPressMenuItems}) {
+    {BoxFit fit = BoxFit.cover, List<LongPressMenuItem>? longPressMenuItems, bool gapless = false}) {
   var image = Image(
     image: FileImage(File(file)),
     width: width,
     height: height,
+    gaplessPlayback: gapless,
     errorBuilder: (a, b, c) {
       debugPrient("$b");
       debugPrient("$c");
